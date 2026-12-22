@@ -2,12 +2,14 @@ package com.flue.launcher.service
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import com.flue.launcher.launchsession.ForegroundPackageEvidence
@@ -20,6 +22,7 @@ import java.util.concurrent.atomic.AtomicLong
 class FlueAccessibilityService : AccessibilityService() {
 
     private var pendingExternalForegroundEvidence: ForegroundPackageEvidence? = null
+    private var lastShadeTakeoverAtMs = SHADE_NEVER_HANDLED_AT_MS
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -49,6 +52,38 @@ class FlueAccessibilityService : AccessibilityService() {
                 )
             }
         }
+        maybeTakeOverSystemShade(event, observedPackage)
+    }
+
+    /**
+     * Optional non-root shade takeover: close SystemUI's shade with BACK and
+     * ask the launcher to open Flue's own notification center. Does nothing
+     * unless the user enabled the setting. The existing foreground-evidence
+     * handling above is left untouched.
+     */
+    private fun maybeTakeOverSystemShade(
+        event: AccessibilityEvent,
+        observedPackage: String,
+    ) {
+        if (observedPackage != SYSTEM_UI_PACKAGE) return
+        if (!ShadeTakeover.isEnabled(applicationContext)) return
+        // On AOSP the keyguard shares the notification-shade window, so the lock
+        // screen can emit the same class names. Never take over while locked.
+        if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) return
+        if (!isSystemShadeWindow(observedPackage, event.className?.toString(), event.descriptions())) {
+            return
+        }
+        val nowMs = SystemClock.elapsedRealtime()
+        if (!canHandleShadeEvent(nowMs, lastShadeTakeoverAtMs, ShadeTakeover.COOLDOWN_MS)) return
+        lastShadeTakeoverAtMs = nowMs
+        if (!performGlobalAction(GLOBAL_ACTION_BACK)) return
+        runCatching { startActivity(ShadeTakeover.openNotificationsIntent(applicationContext)) }
+            .onFailure { error -> Log.w(LOG_TAG, "Unable to open Flue notification center", error) }
+    }
+
+    private fun AccessibilityEvent.descriptions(): List<String> = buildList {
+        text.forEach { raw -> raw?.toString()?.let(::add) }
+        contentDescription?.toString()?.let(::add)
     }
 
     override fun onInterrupt() = Unit
@@ -77,6 +112,7 @@ class FlueAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        private const val LOG_TAG = "FlueAccessibility"
         private var activeService: FlueAccessibilityService? = null
         private val _connected = MutableStateFlow(false)
         val connected: StateFlow<Boolean> = _connected.asStateFlow()

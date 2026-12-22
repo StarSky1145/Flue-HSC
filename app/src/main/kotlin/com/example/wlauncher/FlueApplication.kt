@@ -37,6 +37,7 @@ class FlueApplication : Application() {
         // snapshot and temperature-unit preference therefore survive host
         // recreation and remain identical across those surfaces.
         WatchWeatherSources.applicationSource = WatchWeatherRepository.default(this)
+        com.example.wlauncher.hsc.SuperPowerController.startMonitor(this)
         // 最近任务可见性偏好在多个 Activity 的 onCreate/onResume 同步读取；
         // 在后台先把 DataStore 首读做完，主线程读方就只剩内存取值。
         repositories.applicationScope.launch {

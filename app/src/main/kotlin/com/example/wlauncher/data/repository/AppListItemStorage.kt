@@ -411,6 +411,15 @@ class AppListItemStorage(private val context: Context) {
         prefs.edit().putString(KEY_SHORTCUTS, array.toString()).apply()
     }
 
+    /** Replace only Flue-managed folders (id starts with [prefix]); user-created folders are kept. */
+    @Synchronized
+    fun importManagedFolders(prefix: String, managed: List<StoredAppListFolder>): List<StoredAppListFolder> = synchronized(folderMutationLock) {
+        val kept = loadFolders().filterNot { it.id.startsWith(prefix) }
+        val merged = kept + managed
+        saveFolders(merged)
+        merged
+    }
+
     private fun saveFolders(folders: List<StoredAppListFolder>) {
         val array = JSONArray()
         folders.forEach { folder ->

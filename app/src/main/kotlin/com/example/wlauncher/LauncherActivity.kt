@@ -71,6 +71,7 @@ import com.flue.launcher.launchsession.ExternalLaunchState
 import com.flue.launcher.launchsession.ReturnKind
 import com.flue.launcher.service.FlueAccessibilityService
 import com.flue.launcher.service.FlueDeviceAdminController
+import com.flue.launcher.service.ShadeTakeover
 import com.flue.launcher.service.ScreenLockControlMode
 import com.flue.launcher.service.screenLockControlMode
 import com.flue.launcher.watchface.standard.WatchLocationPermissionPolicy
@@ -220,6 +221,8 @@ class LauncherActivity : FlueComponentActivity() {
     }
     private var deferredResumeMaintenance: Runnable? = null
     private lateinit var aodController: AodController
+    /** Incremented for every shade-takeover intent so a warm Launcher opens the center again. */
+    private val openNotificationsRequests = mutableStateOf(0L)
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (::aodController.isInitialized && aodController.onTouchEvent(event)) return true
         return super.dispatchTouchEvent(event)
@@ -231,6 +234,7 @@ class LauncherActivity : FlueComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        consumeOpenNotificationsIntent(intent)
         vm.onLauncherCreated(
             restored = savedInstanceState != null,
             homeIntent = intent.isLauncherHomeIntent(),
@@ -245,13 +249,18 @@ class LauncherActivity : FlueComponentActivity() {
         )
         onBackPressedDispatcher.addCallback(this) { vm.requestBackPress() }
         setContent {
+            val notificationsRequest = openNotificationsRequests.value
             val themeMode by vm.themeMode.collectAsStateWithLifecycle()
             val uiStyle by vm.uiStyle.collectAsStateWithLifecycle()
             val globalUiScalePercent by vm.globalUiScalePercent.collectAsStateWithLifecycle()
             val screenShape by vm.screenShapeOverride.collectAsStateWithLifecycle()
             WatchLauncherTheme(themeMode = themeMode, uiStyle = uiStyle, screenShape = screenShape) {
                 ProvideGlobalUiScale(globalUiScalePercent) {
-                    LauncherScreen(vm, aodController)
+                    LauncherScreen(
+                        vm,
+                        aodController,
+                        openNotificationsRequest = notificationsRequest,
+                    )
                 }
             }
         }
@@ -274,11 +283,27 @@ class LauncherActivity : FlueComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (consumeOpenNotificationsIntent(intent)) return
         if (intent.getBooleanExtra(AodController.EXTRA_AOD_FOREGROUND, false)) {
             vm.onLauncherAodForeground()
         } else if (intent.isLauncherHomeIntent()) {
             vm.onLauncherHomeIntent()
         }
+    }
+
+    /**
+     * Shade takeover asks for Flue's notification center through an intent
+     * extra. Consume it here and bump a counter that LauncherScreen observes;
+     * the screen itself owns the actual screen-state transition so cold start
+     * and an existing instance take the same path. The extra is removed so a
+     * configuration-change recreate does not open the center again.
+     */
+    private fun consumeOpenNotificationsIntent(intent: Intent?): Boolean {
+        val target = intent ?: return false
+        if (!target.getBooleanExtra(ShadeTakeover.EXTRA_OPEN_NOTIFICATIONS, false)) return false
+        target.removeExtra(ShadeTakeover.EXTRA_OPEN_NOTIFICATIONS)
+        openNotificationsRequests.value = openNotificationsRequests.value + 1L
+        return true
     }
 
     override fun onStart() {
@@ -300,6 +325,7 @@ class LauncherActivity : FlueComponentActivity() {
         // 命中"same key + same token"早返回，不重载。
         // force = true 绕过25s节流检查目录；编辑器保存时通过共享令牌通知重载。
         vm.refreshWatchFaces(force = true)
+        com.example.wlauncher.hsc.SuperPowerController.launchIfActive(this)
         scheduleDeferredResumeMaintenance()
     }
 
@@ -339,7 +365,11 @@ private fun Intent.isLauncherHomeIntent(): Boolean {
 }
 
 @Composable
-fun LauncherScreen(vm: LauncherViewModel, aodController: AodController? = null) {
+fun LauncherScreen(
+    vm: LauncherViewModel,
+    aodController: AodController? = null,
+    openNotificationsRequest: Long = 0L,
+) {
     val ambientMode = aodController?.ambientMode == true
     val aodGestureLocked = aodController?.gesturesLocked == true
     // 转场动画风格：**独立于界面风格**的一项设置（平移 / 缩放）。
@@ -1701,6 +1731,25 @@ fun LauncherScreen(vm: LauncherViewModel, aodController: AodController? = null) 
                 } else {
                     vm.handleHomePress()
                 }
+            }
+        }
+        // 下拉通知栏接管：FlueAccessibilityService 关掉系统遮罩后通过 intent
+        // 把请求带进来。冷启动时先等偏好水合完成（watchFaceSelectionReady 依赖
+        // 同一个水合过程），避免在「通知中心关闭」或「侧屏关闭」的偏好落地前
+        // 误开一帧；真正打开前再确认这两个前提。
+        var pendingOpenNotifications by remember(openNotificationsRequest) {
+            mutableStateOf(openNotificationsRequest > 0L)
+        }
+        LaunchedEffect(
+            pendingOpenNotifications,
+            watchFaceSelectionReady,
+            showNotification,
+            sideScreenEnabled,
+        ) {
+            if (!pendingOpenNotifications || !watchFaceSelectionReady) return@LaunchedEffect
+            pendingOpenNotifications = false
+            if (showNotification && sideScreenEnabled) {
+                openNotificationsFrom(ScreenState.Stack)
             }
         }
         // 加载页期间预热三个侧向覆层。

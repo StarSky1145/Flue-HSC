@@ -54,6 +54,7 @@ import com.flue.launcher.applist.background.AppListBackgroundMode
 import com.flue.launcher.layout.FlueLayoutProfile
 import com.flue.launcher.layout.FlueLayoutProfileJson
 import com.flue.launcher.layout.FlueLayoutProfiles
+import com.example.wlauncher.hsc.HscOrderApplier
 import com.flue.launcher.layout.flueUniqueProfileName
 import com.flue.launcher.layout.migratedLayoutProfiles
 import com.flue.launcher.layout.FLUE_LAYOUT_APP_LIST_SCALE_MAX
@@ -866,6 +867,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
         }
         refreshNotificationAccess()
+        // Apply the user-saved HSC config after the app list is ready, then refresh folders/layout.
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(1500)
+            runCatching { HscOrderApplier.applyIfNeeded(application) }.onSuccess { r ->
+                if (r.applied) appRepository.refresh()
+            }
+        }
         viewModelScope.launch {
             combine(
                 WLauncherNotificationListener.notifications,
@@ -1007,6 +1015,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 } else if (_appOrder.value != loadedOrder) {
                     _appOrder.value = loadedOrder
                     appRepository.setCustomOrder(loadedOrder)
+                    // HSC 工具直接写 DataStore 时，同时刷新其托管文件夹（文件夹功能由配置自动开启）。
+                    appRepository.refresh()
                 }
 
                 val devicePresetApplied = prefs[KEY_DEVICE_PRESET_APPLIED] ?: false
