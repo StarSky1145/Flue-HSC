@@ -90,7 +90,7 @@ class SuperPowerWatchView(
         val cx = w / 2f
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.LIGHT)
+        paint.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
         paint.textAlign = Paint.Align.CENTER
         paint.textSize = w * 0.20f
         val timeText = timeFmt.format(Date(now))

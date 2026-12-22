@@ -65,10 +65,10 @@ class HscCenterActivity : Activity() {
         root.addView(statusView)
         root.addView(space(8))
         root.addView(button("打开使用情况访问设置") {
-            open(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            openIntent(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
         })
         root.addView(button("打开“显示在其他应用上层”设置") {
-            open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            openIntent(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         })
         root.addView(space(12))
 
@@ -96,7 +96,7 @@ class HscCenterActivity : Activity() {
             toast(if (next) "已开启接管；请确认 Flue 无障碍服务已启用" else "已关闭接管")
             refresh()
         })
-        root.addView(button("打开无障碍设置") { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
+        root.addView(button("打开无障碍设置") { openIntent(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
         root.addView(label("无障碍服务状态：${if (FlueAccessibilityService.isEnabled(this)) "已启用" else "未启用"}；实现为“检测系统通知栏弹出 → 返回键关闭 → 打开 Flue 通知中心”，不是 root hook，无法阻止下拉动画。", dim, 10f))
         root.addView(space(12))
 
@@ -256,7 +256,7 @@ class HscCenterActivity : Activity() {
         return if (canWrite) base else File(getExternalFilesDir(null) ?: filesDir, "Flue-HSC").apply { mkdirs() }
     }
 
-    private fun open(intent: Intent) {
+    private fun openIntent(intent: Intent) {
         runCatching { startActivity(intent) }.onFailure { toast("无法打开：${it.message}") }
     }
 

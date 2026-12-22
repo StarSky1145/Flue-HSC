@@ -104,16 +104,20 @@ object HscDialHolder {
         paint.reset(); paint.isAntiAlias = true; paint.color = p.textColor
         paint.textSize = p.textSize.toFloat().coerceAtLeast(6f)
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        val center = (p.gravity and 0x11) == 0x11 || p.gravity == 17 || (p.width > 0 && p.height > 0)
-        if (center) {
-            paint.textAlign = Paint.Align.CENTER
-            val cx = if (p.width > 0) p.startX + p.width / 2f else p.startX
-            val cy = if (p.height > 0) p.startY + p.height / 2f else p.startY
-            canvas.drawText(text, cx, cy + p.textSize * 0.35f, paint)
-        } else {
-            paint.textAlign = Paint.Align.LEFT
-            canvas.drawText(text, p.startX, p.startY + p.textSize.toFloat(), paint)
+        val hBits = p.gravity and 0x07
+        val vBits = p.gravity and 0x70
+        val centerH = hBits == 1
+        val centerV = vBits == 16
+        paint.textAlign = when (hBits) { 5 -> Paint.Align.RIGHT; 1 -> Paint.Align.CENTER; else -> Paint.Align.LEFT }
+        val boxW = if (p.width > 0) p.width.toFloat() else 0f
+        val boxH = if (p.height > 0) p.height.toFloat() else 0f
+        val cx = when (hBits) { 5 -> p.startX + boxW; 1 -> p.startX + boxW / 2f; else -> p.startX }
+        val baseline = when {
+            boxH > 0f && (centerV || p.gravity == 17) -> p.startY + boxH / 2f + p.textSize * 0.35f
+            boxH > 0f -> p.startY + p.textSize
+            else -> p.startY + p.textSize
         }
+        canvas.drawText(text, if (boxW > 0f) cx else p.startX, baseline, paint)
     }
 
     private fun drawPicture(canvas: Canvas, p: HscDrawPoint, dir: File, hour: Int, minute: Int, second: Int) {

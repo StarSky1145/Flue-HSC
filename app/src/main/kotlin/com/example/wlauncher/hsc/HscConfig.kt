@@ -13,6 +13,7 @@ import com.flue.launcher.viewmodel.LauncherViewModel
 import com.flue.launcher.viewmodel.dataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 import org.w3c.dom.Element
 import org.w3c.dom.Node
 import org.xmlpull.v1.XmlPullParser
@@ -352,7 +353,7 @@ object HscOrderApplier {
     private fun currentOrder(context: Context): List<String> = runCatching {
         java.io.File(File(context.filesDir, "hsc"), "noop").let { _ ->
             // DataStore's first read is safe on IO; this helper is only called off the main thread.
-            kotlinx.coroutines.runBlocking { context.dataStore.data }.let { p ->
+            kotlinx.coroutines.runBlocking { context.dataStore.data.first() }.let { p ->
                 p[LauncherViewModel.KEY_APP_ORDER]?.takeIf { it.isNotBlank() }?.split(",") ?: emptyList()
             }
         }
