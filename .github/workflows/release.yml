@@ -1,0 +1,33 @@
+name: release-apk
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v3
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon --console=plain
+      - name: Verify APK identity
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          cp "$APK" flue-hsc-debug.apk
+          SHA=$(sha256sum flue-hsc-debug.apk | cut -d' ' -f1)
+          echo "$SHA" > flue-hsc-debug.apk.sha256
+          echo "SHA=$SHA"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG=build-${GITHUB_RUN_NUMBER}
+          gh release create "$TAG" flue-hsc-debug.apk flue-hsc-debug.apk.sha256 \
+            --title "Flue hsc $TAG" --notes "Flue hsc debug build $TAG (package com.flue.hsc)" --latest

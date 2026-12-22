@@ -44,11 +44,11 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.flue.launcher"
+        applicationId = "com.flue.hsc"
         minSdk = 27
         targetSdk = 36
-        versionCode = 31
-        versionName = "2.4.0"
+        versionCode = 32
+        versionName = "2.4.0-hsc.1"
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
 
         // Default watch-store endpoint. Derivative builds can point it elsewhere

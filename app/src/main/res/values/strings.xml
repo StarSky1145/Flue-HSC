@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Flue Next</string>
+    <string name="app_name">Flue hsc</string>
     <string name="watchface_builtin_default_name">默认表盘</string>
     <string name="watchface_builtin_photo_name">图片表盘</string>
     <string name="watchface_builtin_video_name">视频表盘</string>
